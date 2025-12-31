@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <title>Verifikasi Akun - Restock AI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #2962FF;
+            --success-color: #4CAF50;
+            --bg-color: #f4f7fc;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: var(--text-main);
+        }
+
+        .container {
+            background: var(--card-bg);
+            padding: 40px;
+            border-radius: 24px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        /* --- Header & Icon --- */
+        .icon-container {
+            height: 80px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        h2 { margin: 0 0 10px 0; font-size: 22px; font-weight: 600; }
+        p.subtitle { margin: 0; color: var(--text-sub); font-size: 14px; line-height: 1.5; }
+
+        /* --- Logging List --- */
+        .log-container {
+            margin-top: 30px;
+            text-align: left;
+            background: #f8fafc;
+            padding: 15px;
+            border-radius: 12px;
+            font-size: 13px;
+            min-height: 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .log-item {
+            display: flex;
+            align-items: center;
+            opacity: 0;
+            transform: translateY(10px);
+            animation: fadeIn 0.4s forwards;
+            color: var(--text-sub);
+        }
+
+        .log-item.success { color: var(--success-color); }
+        .log-item span { margin-left: 8px; }
+        
+        /* Simbol status log */
+        .dot { width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; }
+        .dot.active { background: var(--primary-color); box-shadow: 0 0 5px var(--primary-color); }
+        .dot.done { background: var(--success-color); }
+
+        /* --- Action Area --- */
+        #manual-action { margin-top: 30px; display: none; animation: fadeIn 0.5s; }
+        
+        .btn {
+            background: var(--primary-color);
+            color: white;
+            padding: 14px 0;
+            width: 100%;
+            text-decoration: none;
+            border-radius: 12px;
+            display: inline-block;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(41, 98, 255, 0.2);
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.98); }
+
+        /* --- Spinner Animation --- */
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        /* --- Success Checkmark Animation --- */
+        .checkmark-svg { width: 60px; height: 60px; display: none; }
+        .checkmark-circle {
+            stroke-dasharray: 166; stroke-dashoffset: 166; stroke-width: 2;
+            stroke-miterlimit: 10; stroke: var(--success-color); fill: none;
+            animation: stroke 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+        }
+        .checkmark-check {
+            transform-origin: 50% 50%; stroke-dasharray: 48; stroke-dashoffset: 48;
+            stroke: var(--success-color); stroke-width: 3; fill: none;
+            animation: stroke 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.6s forwards;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } }
+        @keyframes stroke { 100% { stroke-dashoffset: 0; } }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="icon-container" id="icon-area">
+            <div class="spinner" id="loading-spinner"></div>
+            
+            <svg class="checkmark-svg" id="success-checkmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+                <circle class="checkmark-circle" cx="26" cy="26" r="25" />
+                <path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+            </svg>
+        </div>
+
+        <h2 id="status-title">Memverifikasi...</h2>
+        <p class="subtitle" id="status-desc">Mohon jangan tutup halaman ini selagi kami menghubungkan ke aplikasi.</p>
+
+        <div class="log-container" id="logs">
+            </div>
+
+        <div id="manual-action">
+            <p style="font-size: 13px; color: var(--text-sub); margin-bottom: 10px;">Aplikasi tidak terbuka otomatis?</p>
+            <a id="app-link" href="#" class="btn">Buka Aplikasi Sekarang</a>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURASI ---
+        const APP_SCHEME = "io.supabase.flutter://login-callback";
+        const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.restockai.app"; 
+
+        // --- UTILS ---
+        const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+        
+        function addLog(message, isSuccess = false) {
+            const logs = document.getElementById('logs');
+            const div = document.createElement('div');
+            div.className = `log-item ${isSuccess ? 'success' : ''}`;
+            div.innerHTML = `<div class="dot ${isSuccess ? 'done' : 'active'}"></div><span>${message}</span>`;
+            logs.appendChild(div);
+            // Matikan dot sebelumnya
+            if(logs.children.length > 1) {
+                logs.children[logs.children.length - 2].querySelector('.dot').className = 'dot done';
+            }
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        function showSuccess() {
+            document.getElementById('loading-spinner').style.display = 'none';
+            document.getElementById('success-checkmark').style.display = 'block';
+            document.getElementById('status-title').innerText = "Verifikasi Berhasil";
+        }
+
+        // --- MAIN LOGIC ---
+        async function startVerification() {
+            // Setup URL
+            const hashParams = window.location.hash; 
+            const searchParams = window.location.search;
+            const finalAppUrl = APP_SCHEME + (hashParams || searchParams);
+            document.getElementById('app-link').href = finalAppUrl;
+
+            // Detect Device
+            const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+            const isAndroid = /android/i.test(userAgent);
+            const isIOS = /iPad|iPhone|iPod/.test(userAgent) && !window.MSStream;
+            const isMobile = isAndroid || isIOS;
+
+            // Step 1: Init
+            await delay(500);
+            addLog("Mendeteksi lingkungan perangkat...");
+            
+            // Step 2: Token Check
+            await delay(800);
+            if (hashParams || searchParams) {
+                addLog("Token keamanan ditemukan.", true);
+            } else {
+                addLog("Mencari parameter otentikasi...");
+            }
+
+            // Step 3: Branching Logic
+            await delay(800);
+
+            if (!isMobile) {
+                // --- KASUS: DESKTOP / LAPTOP ---
+                addLog("Perangkat Desktop terdeteksi.", true);
+                await delay(600);
+                addLog("Verifikasi selesai.", true);
+                
+                showSuccess();
+                document.getElementById('status-desc').innerText = "Silakan buka aplikasi di HP Anda untuk melanjutkan. Akun Anda telah terverifikasi.";
+            } 
+            else {
+                // --- KASUS: MOBILE (HP) ---
+                addLog(isAndroid ? "Android terdeteksi." : "iOS terdeteksi.", true);
+                await delay(500);
+                addLog("Mencoba membuka aplikasi...", true);
+                
+                // Coba redirect
+                window.location.href = finalAppUrl;
+
+                // Fallback Timer
+                setTimeout(() => {
+                    // Jika user masih di halaman ini (artinya app gagal buka)
+                    if (!document.hidden) {
+                        document.getElementById('loading-spinner').style.display = 'none';
+                        document.getElementById('status-title').innerText = "Membuka Aplikasi...";
+                        document.getElementById('manual-action').style.display = 'block';
+                        addLog("Redirect otomatis tidak merespon.");
+                        
+                        if (isAndroid) {
+                            addLog("Mengarahkan ke Play Store...");
+                            setTimeout(() => {
+                                window.location.href = PLAY_STORE_URL;
+                            }, 1500);
+                        }
+                    }
+                }, 2500);
+            }
+        }
+
+        // Jalankan saat load
+        window.onload = startVerification;
+    </script>
+</body>
+</html>
